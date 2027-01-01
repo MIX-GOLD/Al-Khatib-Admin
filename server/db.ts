@@ -10,6 +10,7 @@ import { ENV } from './_core/env';
 // does not pick up a connection the server already dropped.
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
+let _pool: ReturnType<typeof mysql.createPool> | null = null;
 
 function isConnectionLost(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
@@ -29,6 +30,7 @@ function createDb(uri: string) {
     maxIdle: 5,
     idleTimeout: IDLE_TIMEOUT_MS,
   });
+  _pool = pool;
 
   // Retry a read once on another connection when its connection was lost.
   // Writes are not retried: a lost connection cannot tell whether they applied.
@@ -61,6 +63,14 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+/** Close the current pool after finite isolated scripts or tests. */
+export async function closeDbForTests() {
+  const pool = _pool;
+  _pool = null;
+  _db = null;
+  if (pool) await pool.end();
 }
 
 function getAffectedRows(result: unknown): number {

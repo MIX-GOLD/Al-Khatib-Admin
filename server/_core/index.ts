@@ -7,6 +7,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { getPublishedFamilyTree } from "../familyTreeDb";
 
 async function startServer() {
   const app = express();
@@ -15,6 +16,24 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.options("/api/public/family-tree", (_req, res) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.sendStatus(204);
+  });
+  app.get("/api/public/family-tree", async (_req, res) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    try {
+      const published = await getPublishedFamilyTree();
+      if (!published) return res.status(404).json({ error: "family_tree_not_initialized" });
+      return res.json(published);
+    } catch {
+      console.error("[FamilyTree] Public read failed");
+      return res.status(503).json({ error: "family_tree_unavailable" });
+    }
+  });
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
